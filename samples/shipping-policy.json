@@ -1,0 +1,204 @@
+{
+  "name": "Shipping & Discount Policy",
+  "inputs": [
+    {
+      "name": "customer_type",
+      "label": "Customer type",
+      "type": "select",
+      "required": true,
+      "default": "regular",
+      "options": [
+        "regular",
+        "premium",
+        "employee"
+      ]
+    },
+    {
+      "name": "order_total",
+      "label": "Order total",
+      "type": "number",
+      "required": true,
+      "default": 45,
+      "options": []
+    },
+    {
+      "name": "oversized",
+      "label": "Oversized item",
+      "type": "boolean",
+      "required": true,
+      "default": false,
+      "options": []
+    },
+    {
+      "name": "coupon",
+      "label": "Coupon code",
+      "type": "text",
+      "required": false,
+      "default": "",
+      "options": []
+    }
+  ],
+  "rules": [
+    {
+      "id": "de2d6656-27c3-4df9-a2b0-b7f082ae3e2b",
+      "name": "Premium free shipping",
+      "description": "Premium customers receive free shipping unless an item is oversized.",
+      "priority": 100,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "customer_type",
+            "operator": "eq",
+            "value": "premium"
+          },
+          {
+            "field": "oversized",
+            "operator": "is_false",
+            "value": null
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "shipping_cost",
+          "operation": "set",
+          "value": 0
+        },
+        {
+          "target": "shipping_reason",
+          "operation": "set",
+          "value": "Premium benefit"
+        }
+      ],
+      "else": []
+    },
+    {
+      "id": "ffca81e5-eb5e-4d91-8c0d-9cb116ba91e9",
+      "name": "Order threshold shipping",
+      "description": "Orders at or above $50 receive free shipping.",
+      "priority": 80,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "order_total",
+            "operator": "gte",
+            "value": 50
+          },
+          {
+            "field": "oversized",
+            "operator": "is_false",
+            "value": null
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "shipping_cost",
+          "operation": "set",
+          "value": 0
+        },
+        {
+          "target": "shipping_reason",
+          "operation": "set",
+          "value": "Order threshold"
+        }
+      ],
+      "else": []
+    },
+    {
+      "id": "f77cf20b-85c9-47a4-a652-3b7669659ed1",
+      "name": "Oversized surcharge",
+      "description": "Oversized items always cost $18 to ship.",
+      "priority": 120,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "oversized",
+            "operator": "is_true",
+            "value": null
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "shipping_cost",
+          "operation": "set",
+          "value": 18
+        },
+        {
+          "target": "shipping_reason",
+          "operation": "set",
+          "value": "Oversized surcharge"
+        }
+      ],
+      "else": []
+    },
+    {
+      "id": "47a31357-4236-4b33-9248-07c7b5d3da11",
+      "name": "Employee discount",
+      "description": "Employees receive 20% off.",
+      "priority": 70,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "customer_type",
+            "operator": "eq",
+            "value": "employee"
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "discount_percent",
+          "operation": "set",
+          "value": 20
+        }
+      ],
+      "else": [
+        {
+          "target": "discount_percent",
+          "operation": "set",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "7a6665c3-86b8-488b-8100-178f1352171d",
+      "name": "WELCOME10 coupon",
+      "description": "A valid welcome coupon provides 10% off.",
+      "priority": 70,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "coupon",
+            "operator": "eq",
+            "value": "WELCOME10"
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "discount_percent",
+          "operation": "set",
+          "value": 10
+        }
+      ],
+      "else": []
+    }
+  ],
+  "tests": [],
+  "settings": {
+    "theme": "system",
+    "template": "shipping"
+  }
+}

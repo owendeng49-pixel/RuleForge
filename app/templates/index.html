@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="RuleForge visual business logic studio">
+  <title>RuleForge · Visual Business Logic Studio</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to workspace</a>
+  <div class="app-shell">
+    <header class="topbar">
+      <button class="icon-button mobile-only" id="sidebar-toggle" type="button" aria-label="Open project sidebar" aria-expanded="false">☰</button>
+      <a class="brand" href="/" aria-label="RuleForge home">
+        <span class="brand-mark" aria-hidden="true">◆</span>
+        <span><strong>RuleForge</strong><small>Business Logic Studio</small></span>
+      </a>
+      <div class="topbar-actions">
+        <span class="save-status" id="save-status" role="status" aria-live="polite">Ready</span>
+        <button class="button ghost" id="theme-toggle" type="button" aria-label="Switch color theme">◐ Theme</button>
+        <button class="button primary" id="save-project" type="button" disabled>Save project</button>
+      </div>
+    </header>
+
+    <aside class="sidebar" id="sidebar" aria-label="Projects">
+      <div class="sidebar-heading">
+        <div>
+          <p class="eyebrow">Workspace</p>
+          <h2>Projects</h2>
+        </div>
+        <button class="icon-button" id="new-project" type="button" aria-label="Create project">＋</button>
+      </div>
+      <div class="sidebar-actions">
+        <button class="button secondary full" id="load-demo" type="button">Create example project</button>
+      </div>
+      <nav id="project-list" class="project-list" aria-label="Project list"></nav>
+      <div class="sidebar-footer">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Rule engine runs locally on this server</span>
+      </div>
+    </aside>
+
+    <main id="workspace" class="workspace" tabindex="-1">
+      <section id="welcome" class="welcome-panel">
+        <div class="welcome-copy">
+          <p class="eyebrow">Deterministic · Explainable · Testable</p>
+          <h1>Turn policies into software you can prove works.</h1>
+          <p>Build decision rules, detect contradictions, generate edge cases, trace every outcome, and export production-ready logic.</p>
+          <div class="welcome-actions">
+            <button class="button primary large" id="welcome-new" type="button">Create a project</button>
+            <button class="button secondary large" id="welcome-demo" type="button">Explore the example</button>
+          </div>
+        </div>
+        <div class="welcome-grid" aria-label="RuleForge capabilities">
+          <article><span aria-hidden="true">⌘</span><h2>Rule Studio</h2><p>Build typed inputs, conditions, priorities, and actions.</p></article>
+          <article><span aria-hidden="true">◇</span><h2>Static Analysis</h2><p>Find conflicts, unreachable rules, cycles, and unused inputs.</p></article>
+          <article><span aria-hidden="true">✓</span><h2>Test Generator</h2><p>Create boundary and pairwise tests with rule coverage.</p></article>
+          <article><span aria-hidden="true">↗</span><h2>Code Export</h2><p>Export standalone Python, JavaScript, or portable JSON.</p></article>
+        </div>
+      </section>
+
+      <section id="project-workspace" class="project-workspace hidden" aria-label="Current project">
+        <div class="project-header">
+          <div class="project-title-group">
+            <p class="eyebrow">Current project</p>
+            <div class="title-line">
+              <h1 id="project-title">Untitled project</h1>
+              <span class="version-badge" id="project-version">v1</span>
+            </div>
+            <p id="project-description">No description</p>
+          </div>
+          <div class="project-actions">
+            <button class="button ghost danger-text" id="delete-project" type="button">Delete</button>
+          </div>
+        </div>
+
+        <nav class="tabs" aria-label="Project sections" id="tabs">
+          <button type="button" role="tab" aria-selected="true" aria-controls="panel-overview" id="tab-overview" data-tab="overview">Overview</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-inputs" id="tab-inputs" data-tab="inputs">Inputs</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-rules" id="tab-rules" data-tab="rules">Rules</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-analysis" id="tab-analysis" data-tab="analysis">Analysis</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-simulator" id="tab-simulator" data-tab="simulator">Simulator</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-tests" id="tab-tests" data-tab="tests">Tests</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-export" id="tab-export" data-tab="export">Export</button>
+        </nav>
+
+        <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" data-panel="overview"></section>
+        <section role="tabpanel" id="panel-inputs" aria-labelledby="tab-inputs" data-panel="inputs" class="hidden"></section>
+        <section role="tabpanel" id="panel-rules" aria-labelledby="tab-rules" data-panel="rules" class="hidden"></section>
+        <section role="tabpanel" id="panel-analysis" aria-labelledby="tab-analysis" data-panel="analysis" class="hidden"></section>
+        <section role="tabpanel" id="panel-simulator" aria-labelledby="tab-simulator" data-panel="simulator" class="hidden"></section>
+        <section role="tabpanel" id="panel-tests" aria-labelledby="tab-tests" data-panel="tests" class="hidden"></section>
+        <section role="tabpanel" id="panel-export" aria-labelledby="tab-export" data-panel="export" class="hidden"></section>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="project-dialog" class="dialog">
+    <form method="dialog" id="project-form">
+      <div class="dialog-header">
+        <div><p class="eyebrow">New project</p><h2>Create a rules workspace</h2></div>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close dialog">×</button>
+      </div>
+      <label>Project name<input id="new-project-name" name="name" required maxlength="120" autocomplete="off" placeholder="Refund policy engine"></label>
+      <label>Description<textarea id="new-project-description" name="description" maxlength="2000" rows="3" placeholder="What decisions will this project automate?"></textarea></label>
+      <fieldset>
+        <legend>Starting template</legend>
+        <div class="template-grid">
+          <label class="template-card"><input type="radio" name="template" value="blank" checked><span><strong>Blank</strong><small>Start from scratch</small></span></label>
+          <label class="template-card"><input type="radio" name="template" value="shipping"><span><strong>Shipping</strong><small>Discount and shipping rules</small></span></label>
+          <label class="template-card"><input type="radio" name="template" value="refunds"><span><strong>Refunds</strong><small>Return eligibility policy</small></span></label>
+          <label class="template-card"><input type="radio" name="template" value="access"><span><strong>Access</strong><small>Employee permissions</small></span></label>
+        </div>
+      </fieldset>
+      <div class="dialog-actions"><button class="button ghost" type="button" data-close-dialog>Cancel</button><button class="button primary" id="create-project-submit" value="default">Create project</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="input-dialog" class="dialog">
+    <form method="dialog" id="input-form">
+      <div class="dialog-header"><div><p class="eyebrow">Input definition</p><h2 id="input-dialog-title">Add input</h2></div><button class="icon-button" type="button" data-close-dialog aria-label="Close dialog">×</button></div>
+      <input type="hidden" id="input-index">
+      <div class="form-grid two">
+        <label>Display label<input id="input-label" required maxlength="80" placeholder="Order total"></label>
+        <label>Field name<input id="input-name" required maxlength="80" pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="order_total"><small>Letters, numbers, and underscores.</small></label>
+        <label>Data type<select id="input-type"><option value="number">Number</option><option value="text">Text</option><option value="boolean">Boolean</option><option value="date">Date</option><option value="select">Selection</option></select></label>
+        <label>Default value<input id="input-default" placeholder="0"></label>
+      </div>
+      <label id="input-options-wrap" class="hidden">Options<input id="input-options" placeholder="regular, premium, employee"><small>Comma-separated values.</small></label>
+      <label class="check-row"><input type="checkbox" id="input-required" checked><span>Required input</span></label>
+      <div class="dialog-actions"><button class="button ghost" type="button" data-close-dialog>Cancel</button><button class="button primary" id="input-submit" value="default">Save input</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="rule-dialog" class="dialog wide">
+    <form method="dialog" id="rule-form">
+      <div class="dialog-header"><div><p class="eyebrow">Decision rule</p><h2 id="rule-dialog-title">Add rule</h2></div><button class="icon-button" type="button" data-close-dialog aria-label="Close dialog">×</button></div>
+      <input type="hidden" id="rule-index">
+      <div class="form-grid three">
+        <label class="span-two">Rule name<input id="rule-name" required maxlength="120" placeholder="Premium free shipping"></label>
+        <label>Priority<input id="rule-priority" type="number" value="100" step="1"></label>
+      </div>
+      <label>Description<textarea id="rule-description" rows="2" maxlength="1000" placeholder="Explain the policy represented by this rule."></textarea></label>
+      <label class="check-row"><input type="checkbox" id="rule-enabled" checked><span>Rule enabled</span></label>
+
+      <section class="builder-section" aria-labelledby="conditions-heading">
+        <div class="section-heading"><div><p class="eyebrow">When</p><h3 id="conditions-heading">Conditions</h3></div><div class="inline-controls"><label class="compact">Match<select id="rule-mode"><option value="all">All conditions</option><option value="any">Any condition</option></select></label><button class="button secondary small" id="add-condition" type="button">＋ Condition</button></div></div>
+        <div id="condition-builder" class="builder-list"></div>
+      </section>
+
+      <section class="builder-section" aria-labelledby="actions-heading">
+        <div class="section-heading"><div><p class="eyebrow">Then</p><h3 id="actions-heading">Actions</h3></div><button class="button secondary small" id="add-action" type="button">＋ Action</button></div>
+        <div id="action-builder" class="builder-list"></div>
+      </section>
+      <section class="builder-section" aria-labelledby="else-actions-heading">
+        <div class="section-heading"><div><p class="eyebrow">Otherwise</p><h3 id="else-actions-heading">Else actions</h3></div><button class="button secondary small" id="add-else-action" type="button">＋ Else action</button></div>
+        <div id="else-action-builder" class="builder-list"></div>
+      </section>
+      <div class="dialog-actions"><button class="button ghost" type="button" data-close-dialog>Cancel</button><button class="button primary" id="rule-submit" value="default">Save rule</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog compact-dialog">
+    <form method="dialog">
+      <div class="dialog-header"><div><p class="eyebrow">Confirm action</p><h2 id="confirm-title">Are you sure?</h2></div></div>
+      <p id="confirm-message"></p>
+      <div class="dialog-actions"><button class="button ghost" type="button" data-close-dialog>Cancel</button><button class="button danger" id="confirm-action" value="confirm">Confirm</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script src="/static/js/app.js" defer></script>
+</body>
+</html>

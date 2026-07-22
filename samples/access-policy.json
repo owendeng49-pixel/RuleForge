@@ -1,0 +1,157 @@
+{
+  "name": "Employee Access",
+  "inputs": [
+    {
+      "name": "role",
+      "label": "Employee role",
+      "type": "select",
+      "required": true,
+      "default": "staff",
+      "options": [
+        "staff",
+        "manager",
+        "admin"
+      ]
+    },
+    {
+      "name": "resource",
+      "label": "Resource",
+      "type": "select",
+      "required": true,
+      "default": "customer_records",
+      "options": [
+        "customer_records",
+        "payroll",
+        "system_settings"
+      ]
+    },
+    {
+      "name": "after_hours",
+      "label": "After hours",
+      "type": "boolean",
+      "required": true,
+      "default": false,
+      "options": []
+    },
+    {
+      "name": "mfa_verified",
+      "label": "MFA verified",
+      "type": "boolean",
+      "required": true,
+      "default": true,
+      "options": []
+    }
+  ],
+  "rules": [
+    {
+      "id": "23aa6090-7b01-40fc-a596-62cc62c2d3ee",
+      "name": "Require MFA",
+      "description": "All access requires MFA.",
+      "priority": 300,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "mfa_verified",
+            "operator": "is_false",
+            "value": null
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "access",
+          "operation": "set",
+          "value": "denied"
+        },
+        {
+          "target": "reason",
+          "operation": "set",
+          "value": "MFA required"
+        }
+      ],
+      "else": []
+    },
+    {
+      "id": "5cebc885-2089-4701-9267-4db88cd9f402",
+      "name": "Admin access",
+      "description": "Admins can access all resources.",
+      "priority": 200,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "role",
+            "operator": "eq",
+            "value": "admin"
+          },
+          {
+            "field": "mfa_verified",
+            "operator": "is_true",
+            "value": null
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "access",
+          "operation": "set",
+          "value": "allowed"
+        },
+        {
+          "target": "reason",
+          "operation": "set",
+          "value": "Administrator"
+        }
+      ],
+      "else": []
+    },
+    {
+      "id": "824939ba-e14c-4f1d-bca8-cdb8ffddb38b",
+      "name": "Manager payroll",
+      "description": "Managers can access payroll during business hours.",
+      "priority": 150,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "role",
+            "operator": "eq",
+            "value": "manager"
+          },
+          {
+            "field": "resource",
+            "operator": "eq",
+            "value": "payroll"
+          },
+          {
+            "field": "after_hours",
+            "operator": "is_false",
+            "value": null
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "access",
+          "operation": "set",
+          "value": "allowed"
+        },
+        {
+          "target": "reason",
+          "operation": "set",
+          "value": "Manager payroll access"
+        }
+      ],
+      "else": []
+    }
+  ],
+  "tests": [],
+  "settings": {
+    "theme": "system",
+    "template": "access"
+  }
+}

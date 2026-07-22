@@ -1,0 +1,134 @@
+{
+  "name": "Refund Eligibility",
+  "inputs": [
+    {
+      "name": "days_since_purchase",
+      "label": "Days since purchase",
+      "type": "number",
+      "required": true,
+      "default": 14,
+      "options": []
+    },
+    {
+      "name": "item_condition",
+      "label": "Item condition",
+      "type": "select",
+      "required": true,
+      "default": "unopened",
+      "options": [
+        "unopened",
+        "opened",
+        "damaged"
+      ]
+    },
+    {
+      "name": "final_sale",
+      "label": "Final sale item",
+      "type": "boolean",
+      "required": true,
+      "default": false,
+      "options": []
+    },
+    {
+      "name": "receipt_present",
+      "label": "Receipt present",
+      "type": "boolean",
+      "required": true,
+      "default": true,
+      "options": []
+    }
+  ],
+  "rules": [
+    {
+      "id": "f6f49987-8c60-4f5f-a952-fc8445154406",
+      "name": "Final sale rejection",
+      "description": "Final sale items are not refundable.",
+      "priority": 200,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "final_sale",
+            "operator": "is_true",
+            "value": null
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "refund_status",
+          "operation": "set",
+          "value": "denied"
+        },
+        {
+          "target": "reason",
+          "operation": "set",
+          "value": "Final sale"
+        }
+      ],
+      "else": []
+    },
+    {
+      "id": "a5b36e71-a9fb-4ca1-a859-40e6996241cf",
+      "name": "Standard refund",
+      "description": "Unopened items with a receipt can be returned within 30 days.",
+      "priority": 100,
+      "enabled": true,
+      "when": {
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "days_since_purchase",
+            "operator": "lte",
+            "value": 30
+          },
+          {
+            "field": "days_since_purchase",
+            "operator": "gte",
+            "value": 0
+          },
+          {
+            "field": "item_condition",
+            "operator": "eq",
+            "value": "unopened"
+          },
+          {
+            "field": "receipt_present",
+            "operator": "is_true",
+            "value": null
+          },
+          {
+            "field": "final_sale",
+            "operator": "is_false",
+            "value": null
+          }
+        ]
+      },
+      "then": [
+        {
+          "target": "refund_status",
+          "operation": "set",
+          "value": "approved"
+        },
+        {
+          "target": "reason",
+          "operation": "set",
+          "value": "Standard policy"
+        }
+      ],
+      "else": [
+        {
+          "target": "refund_status",
+          "operation": "set",
+          "value": "manual_review"
+        }
+      ]
+    }
+  ],
+  "tests": [],
+  "settings": {
+    "theme": "system",
+    "template": "refunds"
+  }
+}
