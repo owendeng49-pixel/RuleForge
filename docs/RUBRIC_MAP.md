@@ -1,100 +1,74 @@
-# Blueprint Rubric Mapping
+# Blueprint rubric map
 
-This document identifies evidence to show judges. It is not a promise of a particular score.
+This is an evidence guide, not a promise of a score.
 
-## Technical Achievement
+## Technical achievement
 
-### Innovation and Creativity
+### Innovation and creativity
 
-- Policies become executable and verifiable in one tool.
-- Static analysis is combined with generated boundary tests and code export.
-- Results are explainable at condition and action level.
-- Core value does not depend on a generic chatbot.
+- Combines visual rule authoring, explainable execution, static analysis, generated edge cases, regression baselines, and code export in one project.
+- The main value comes from a deterministic engine rather than a generic chat interface.
 
-### Technical Complexity
+### Technical complexity
 
-- deterministic interpreter;
-- recursive condition evaluator;
-- interval/equality constraint analysis;
-- overlap detection;
-- dependency graph and cycle detection;
-- bounded pairwise test generation;
-- regression comparison and rule coverage;
-- multi-language code generation;
-- optimistic concurrency.
+- Typed rule interpreter and priority semantics
+- Constraint checks for unreachable rules
+- Overlap-based conflict detection
+- Dependency graph cycle detection
+- Bounded boundary and pairwise test generation
+- Regression comparison and rule coverage
+- Multi-language code generation
+- Optimistic concurrency
 
 ### Scalability
 
-- stateless API architecture;
-- SQLAlchemy database abstraction;
-- PostgreSQL path;
-- independent pure core modules suitable for workers;
-- explicit complexity and combinatorial controls;
-- Docker and health checks.
+- Stateless FastAPI routes
+- PostgreSQL-ready SQLAlchemy layer
+- Pure core modules that can move to worker processes
+- Bounded combinatorial generation
+- Docker deployment and health checks
 
 ## Implementation
 
-### Code Quality
+### Code quality
 
-- core logic separated by responsibility;
-- type hints and dataclasses;
-- shared helpers;
-- no duplicated execution implementation in the UI;
-- consistent rule schema.
+Core responsibilities are split between engine, analyzer, generator, exporter, API, persistence, and browser modules. Python uses type hints and tests exercise each boundary.
 
 ### Documentation
 
-- README setup and feature guide;
-- architecture and data flow;
-- API reference;
-- rule-format specification;
-- security, accessibility, testing, scaling, and deployment documents;
-- presentation and video materials.
+The repository includes setup, architecture, rule schema, testing, accessibility, security, deployment, presentation, video, and submission material.
 
-### System Architecture
+### System architecture
 
-Show `docs/ARCHITECTURE.md` and explain the browser/API/persistence/core boundaries.
+Show `ARCHITECTURE.md` and explain why the browser does not duplicate the execution engine.
 
-## User Experience
+## User experience
 
-### Interface Design
+### Interface design
 
-- unified design system;
-- polished light/dark themes;
-- responsive dashboard;
-- visual logic map;
-- readable execution traces, findings, and test results.
+- Responsive dashboard
+- Light and dark themes
+- Project templates
+- Clear rule cards, logic map, findings, traces, and test results
 
 ### Accessibility
 
-Show keyboard navigation, focus indicators, skip link, form labels, native dialogs, live regions, reduced motion, and the form-based alternative to the visual map.
+Show keyboard navigation, focus indicators, native dialogs, screen-reader status messages, form labels, contrast, and reduced-motion handling.
 
-### User Flow
+### User flow
 
-1. create project or choose template;
-2. define typed inputs;
-3. create rules;
-4. analyze;
-5. simulate;
-6. generate/capture/run tests;
-7. export.
+Create project → define inputs → build rules → analyze → simulate → generate/capture/run tests → export.
 
-## Project Completion
+## Project completion
 
-### Feature Completeness
+### Feature completeness
 
-Do not promise extra features in the presentation. Present the implemented flow above as the complete version.
+Only present implemented features. Do not promise unfinished collaboration or natural-language import as current functionality.
 
 ### Testing
 
-Show the passing test output and explain each test layer from `docs/TESTING.md`.
+Show the passing terminal output and describe the unit, integration, export, and UI-contract layers.
 
 ### Deployment
 
-Show the live URL, `/health`, Dockerfile, Compose file, and repeatable setup.
-
-## Video
-
-- Problem statement: scattered policies create contradictions and unexplained decisions.
-- Solution: one deterministic studio to build, analyze, test, trace, and export rules.
-- Technical explanation: interpreter, static analyzer, graph cycle detection, generator, API architecture.
+Show the live URL, `/health`, Dockerfile, Render Blueprint, database persistence, and repeatable setup.

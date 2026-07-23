@@ -5,10 +5,7 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: sqlite:////data/ruleforge.db
-      PORT: 8000
     volumes:
       - ruleforge-data:/data
-    restart: unless-stopped
-
 volumes:
   ruleforge-data:

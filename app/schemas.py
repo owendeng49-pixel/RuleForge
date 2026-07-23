@@ -1,45 +1,27 @@
 from __future__ import annotations
 
 from typing import Any
-
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    description: str = Field(default="", max_length=2000)
-    template: str | None = None
+    description: str = Field(default="", max_length=1000)
+    template_id: str | None = None
+    definition: dict[str, Any] | None = None
 
 
 class ProjectUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    description: str = Field(default="", max_length=2000)
-    inputs: list[dict[str, Any]] = Field(default_factory=list)
-    rules: list[dict[str, Any]] = Field(default_factory=list)
+    description: str = Field(default="", max_length=1000)
+    definition: dict[str, Any]
     tests: list[dict[str, Any]] = Field(default_factory=list)
-    settings: dict[str, Any] = Field(default_factory=dict)
-    version: int | None = None
+    version: int = Field(ge=1)
 
 
-class ExecuteRequest(BaseModel):
-    inputs: dict[str, Any] = Field(default_factory=dict)
-    initial_outputs: dict[str, Any] = Field(default_factory=dict)
+class ScenarioRequest(BaseModel):
+    scenario: dict[str, Any] = Field(default_factory=dict)
 
 
-class TestsRequest(BaseModel):
+class TestRequest(BaseModel):
     tests: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class ProjectResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    name: str
-    description: str
-    inputs: list[dict[str, Any]]
-    rules: list[dict[str, Any]]
-    tests: list[dict[str, Any]]
-    settings: dict[str, Any]
-    version: int
-    created_at: str
-    updated_at: str

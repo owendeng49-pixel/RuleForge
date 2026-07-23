@@ -1,25 +1,15 @@
 from __future__ import annotations
 
-import itertools
-import uuid
-from datetime import date, timedelta
+from copy import deepcopy
+from itertools import product
 from typing import Any
 
-from .engine import execute_rules
-
-
-def _leaf_conditions(node: dict[str, Any]) -> list[dict[str, Any]]:
-    if "conditions" not in node:
-        return [node]
-    result: list[dict[str, Any]] = []
-    for child in node.get("conditions", []):
-        result.extend(_leaf_conditions(child))
-    return result
+from .engine import evaluate_project
 
 
 def _unique(values: list[Any]) -> list[Any]:
-    result: list[Any] = []
     seen: set[str] = set()
+    result: list[Any] = []
     for value in values:
         key = repr(value)
         if key not in seen:
@@ -28,121 +18,101 @@ def _unique(values: list[Any]) -> list[Any]:
     return result
 
 
-def candidate_values(definition: dict[str, Any], rules: list[dict[str, Any]]) -> list[Any]:
-    name = definition.get("name")
+def _candidates(definition: dict[str, Any], project: dict[str, Any]) -> list[Any]:
+    name = definition["name"]
     kind = definition.get("type", "text")
-    values: list[Any] = [definition.get("default")]
+    values = [definition.get("default")]
     if kind == "boolean":
         values.extend([False, True])
     elif kind == "select":
-        values.extend(definition.get("options") or [])
+        values.extend(definition.get("options", []))
     elif kind == "number":
         values.extend([0, 1, -1])
     elif kind == "text":
-        values.extend(["", "example", "EXAMPLE"])
-    elif kind == "date":
-        today = date.today()
-        values.extend([(today - timedelta(days=1)).isoformat(), today.isoformat(), (today + timedelta(days=1)).isoformat()])
+        values.extend(["", "sample"])
 
-    for rule in rules:
-        for condition in _leaf_conditions(rule.get("when", {})):
+    for rule in project.get("rules", []):
+        for condition in rule.get("conditions", []):
             if condition.get("field") != name:
                 continue
             value = condition.get("value")
-            operator = condition.get("operator")
-            if kind == "number" and isinstance(value, (int, float)):
-                values.extend([value - 1, value, value + 1])
-            elif kind == "date" and isinstance(value, str):
-                try:
-                    parsed = date.fromisoformat(value[:10])
-                    values.extend([(parsed - timedelta(days=1)).isoformat(), parsed.isoformat(), (parsed + timedelta(days=1)).isoformat()])
-                except ValueError:
-                    values.append(value)
-            elif operator in {"in", "not_in"} and isinstance(value, list):
+            op = condition.get("operator")
+            values.append(value)
+            if isinstance(value, (int, float)) and op in {"gt", "gte", "lt", "lte", "eq"}:
+                values.extend([value - 1, value + 1])
+            if op in {"in", "not_in"} and isinstance(value, list):
                 values.extend(value)
-            else:
-                values.append(value)
-    return [value for value in _unique(values) if value is not None]
+    return _unique(values)[:8]
 
 
-def generate_tests(inputs: list[dict[str, Any]], rules: list[dict[str, Any]], limit: int = 60) -> list[dict[str, Any]]:
-    if not inputs:
-        return []
-    candidates = {item["name"]: candidate_values(item, rules)[:8] for item in inputs if item.get("name")}
-    base = {item["name"]: item.get("default") for item in inputs if item.get("name")}
-    tests: list[dict[str, Any]] = []
+def generate_tests(project: dict[str, Any], limit: int = 40) -> list[dict[str, Any]]:
+    inputs = project.get("inputs", [])
+    defaults = {item["name"]: deepcopy(item.get("default")) for item in inputs}
+    tests: list[dict[str, Any]] = [{"name": "Default scenario", "category": "default", "scenario": defaults}]
 
-    def add_case(name: str, values: dict[str, Any], category: str) -> None:
-        if len(tests) >= limit:
-            return
-        fingerprint = repr(sorted(values.items()))
-        if any(test.get("fingerprint") == fingerprint for test in tests):
-            return
-        tests.append({
-            "id": str(uuid.uuid4()),
-            "name": name,
-            "category": category,
-            "inputs": values,
-            "expected": {},
-            "fingerprint": fingerprint,
-        })
+    for definition in inputs:
+        name = definition["name"]
+        for value in _candidates(definition, project):
+            scenario = deepcopy(defaults)
+            scenario[name] = value
+            tests.append({"name": f"{name} = {value!r}", "category": "boundary", "scenario": scenario})
 
-    add_case("Default values", dict(base), "baseline")
-    for field, values in candidates.items():
-        for value in values:
-            case = dict(base)
-            case[field] = value
-            add_case(f"{field} = {value!r}", case, "boundary")
+    # Bounded pairwise combinations: enough to expose interactions without explosion.
+    candidate_map = {item["name"]: _candidates(item, project)[:4] for item in inputs}
+    names = list(candidate_map)
+    for left_index, left_name in enumerate(names):
+        for right_name in names[left_index + 1 :]:
+            for left_value, right_value in product(candidate_map[left_name], candidate_map[right_name]):
+                scenario = deepcopy(defaults)
+                scenario[left_name] = left_value
+                scenario[right_name] = right_value
+                tests.append(
+                    {
+                        "name": f"{left_name} + {right_name}",
+                        "category": "pairwise",
+                        "scenario": scenario,
+                    }
+                )
+                if len(tests) >= limit:
+                    return tests[:limit]
+    return tests[:limit]
 
-    important_fields = [name for name, values in candidates.items() if len(values) > 1][:5]
-    for left, right in itertools.combinations(important_fields, 2):
-        for left_value, right_value in itertools.product(candidates[left][:3], candidates[right][:3]):
-            case = dict(base)
-            case[left], case[right] = left_value, right_value
-            add_case(f"{left}={left_value!r}, {right}={right_value!r}", case, "pairwise")
-            if len(tests) >= limit:
-                break
-        if len(tests) >= limit:
-            break
 
+def capture_baselines(project: dict[str, Any], tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    captured = []
     for test in tests:
-        test.pop("fingerprint", None)
-    return tests
+        item = deepcopy(test)
+        item["expected"] = evaluate_project(project, item.get("scenario", {}))["outputs"]
+        captured.append(item)
+    return captured
 
 
-def run_tests(tests: list[dict[str, Any]], inputs: list[dict[str, Any]], rules: list[dict[str, Any]]) -> dict[str, Any]:
+def run_tests(project: dict[str, Any], tests: list[dict[str, Any]]) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
-    counts = {"passed": 0, "failed": 0, "observed": 0, "invalid": 0}
-    fired_rule_ids: set[str] = set()
+    reached_rules: set[str] = set()
+    all_rules = {str(rule.get("id")) for rule in project.get("rules", []) if rule.get("enabled", True)}
+
     for test in tests:
-        execution = execute_rules(test.get("inputs", {}), inputs, rules)
-        expected = test.get("expected") or {}
-        if not execution.get("ok"):
-            status = "invalid"
-            differences = execution.get("errors", [])
-        elif not expected:
-            status = "observed"
-            differences = []
-        else:
-            differences = []
-            for key, expected_value in expected.items():
-                actual = execution.get("outputs", {}).get(key)
-                if actual != expected_value:
-                    differences.append({"field": key, "expected": expected_value, "actual": actual})
-            status = "passed" if not differences else "failed"
-        counts[status] += 1
-        fired_rule_ids.update(execution.get("fired_rules", []))
-        results.append({
-            "id": test.get("id"),
-            "name": test.get("name"),
-            "category": test.get("category"),
-            "status": status,
-            "inputs": test.get("inputs", {}),
-            "expected": expected,
-            "outputs": execution.get("outputs", {}),
-            "differences": differences,
-            "conflicts": execution.get("conflicts", []),
-        })
-    enabled_rule_ids = {str(rule.get("id")) for rule in rules if rule.get("enabled", True)}
-    coverage = 100 if not enabled_rule_ids else round(len(fired_rule_ids & enabled_rule_ids) / len(enabled_rule_ids) * 100)
-    return {"results": results, "counts": counts, "rule_coverage": coverage, "covered_rules": sorted(fired_rule_ids)}
+        evaluation = evaluate_project(project, test.get("scenario", {}))
+        reached_rules.update(str(rule_id) for rule_id in evaluation["matched_rules"] if rule_id)
+        expected = test.get("expected")
+        passed = expected is None or evaluation["outputs"] == expected
+        results.append(
+            {
+                "name": test.get("name", "Unnamed test"),
+                "category": test.get("category", "custom"),
+                "passed": passed,
+                "expected": expected,
+                "actual": evaluation["outputs"],
+            }
+        )
+
+    passed_count = sum(1 for item in results if item["passed"])
+    coverage = round((len(reached_rules & all_rules) / len(all_rules) * 100), 1) if all_rules else 100.0
+    return {
+        "results": results,
+        "passed": passed_count,
+        "failed": len(results) - passed_count,
+        "coverage": coverage,
+        "reached_rules": sorted(reached_rules),
+    }

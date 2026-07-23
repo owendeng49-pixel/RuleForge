@@ -1,40 +1,32 @@
-# Validation Report
+# Validation report
 
-Validation was performed in the provided build environment on July 21, 2026.
+Validation was run on July 22, 2026 in the build environment used to package this repository.
 
 ## Automated results
 
-- **33 automated tests passed**
-- **85% application-source coverage** with branch coverage enabled
-- Python application source compiled successfully
+- **30 tests passed**
+- **91% application-source coverage**
+- Python application and test source compiled successfully
 - Frontend JavaScript passed `node --check`
-- Generated Python export compiled and executed in tests
-- API CRUD, version conflicts, analysis, simulation, test generation, test running, exports, health, and security headers were exercised
-- Accessibility/UI contract checks passed
-
-## Performance smoke benchmark
-
-Using the built-in shipping policy and 2,000 deterministic evaluations:
-
-- median: approximately **0.068 ms**
-- p95: approximately **0.096 ms**
-- maximum observed: approximately **0.398 ms**
-
-These figures describe this build environment only and are not a production capacity guarantee.
+- Generated Python export compiled and executed inside the automated suite
+- JSON and JavaScript export contracts passed
+- API CRUD, optimistic version conflicts, analysis, simulation, generated tests, regression execution, downloads, health, and security headers were exercised
+- Accessibility/UI contract tests passed
 
 ## HTTP smoke test
 
-The FastAPI server was started locally and the following were checked:
+A local Uvicorn server was started and checked over HTTP:
 
-- `/health` returned an OK service response
-- security response headers were present
-- the application JavaScript asset was served
-- the homepage is covered by API integration tests
+- `/health` returned `status: ok`
+- the homepage loaded successfully
+- the expected product heading was present
+- Content Security Policy, clickjacking, MIME-sniffing, referrer, and permissions headers were present
 
-## Not tested in this environment
+## Not tested here
 
-- Docker image build, because the Docker executable is unavailable
-- third-party cloud deployment, because no deployment account is connected
-- browser-specific visual regression screenshots
+- Building the Docker image, because Docker is not available in this environment
+- Deploying to a third-party cloud account
+- Browser-specific screenshot regression tests
+- A full screen-reader audit
 
-The repository includes repeatable Docker, Compose, and Render configuration for those next steps.
+The repository includes repeatable Docker, Render, CI, accessibility, and deployment instructions for those final submission checks.

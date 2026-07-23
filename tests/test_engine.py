@@ -1,97 +1,59 @@
-from __future__ import annotations
-
-from app.core.engine import compare, execute_rules
+from app.core.engine import RuleForgeError, apply_action, evaluate_condition, evaluate_project, validate_project
 
 
-def test_required_input_validation():
-    result = execute_rules({}, [{"name": "age", "label": "Age", "type": "number", "required": True}], [])
-    assert result["ok"] is False
-    assert "Age is required" in result["errors"]
+def test_numeric_conditions():
+    assert evaluate_condition(50, "gte", 50)
+    assert evaluate_condition(51, "gt", 50)
+    assert not evaluate_condition(49, "gte", 50)
 
 
-def test_input_coercion_and_select_validation():
-    definitions = [
-        {"name": "amount", "label": "Amount", "type": "number", "required": True},
-        {"name": "tier", "label": "Tier", "type": "select", "required": True, "options": ["basic", "pro"]},
-    ]
-    valid = execute_rules({"amount": "12.5", "tier": "pro"}, definitions, [])
-    invalid = execute_rules({"amount": "12", "tier": "enterprise"}, definitions, [])
-    assert valid["context"]["amount"] == 12.5
-    assert invalid["ok"] is False
-    assert "must be one of" in invalid["errors"][0]
+def test_text_and_membership_conditions():
+    assert evaluate_condition("WELCOME10", "contains", "COME")
+    assert evaluate_condition("premium", "in", ["premium", "employee"])
+    assert evaluate_condition("abc", "regex", "^a")
 
 
-def test_high_priority_rule_wins():
-    inputs = [{"name": "premium", "label": "Premium", "type": "boolean", "required": True}]
-    rules = [
-        {"id": "default", "name": "Default", "priority": 10, "enabled": True, "when": {"mode": "all", "conditions": []}, "then": [{"target": "price", "operation": "set", "value": 100}]},
-        {"id": "premium", "name": "Premium", "priority": 100, "enabled": True, "when": {"mode": "all", "conditions": [{"field": "premium", "operator": "is_true", "value": None}]}, "then": [{"target": "price", "operation": "set", "value": 80}]},
-    ]
-    result = execute_rules({"premium": True}, inputs, rules)
-    assert result["outputs"]["price"] == 80
-    assert [item["rule_id"] for item in result["trace"]] == ["default", "premium"]
+def test_boolean_and_exists_conditions():
+    assert evaluate_condition(True, "is_true")
+    assert evaluate_condition(False, "is_false")
+    assert evaluate_condition("value", "exists")
+    assert evaluate_condition("", "not_exists")
 
 
-def test_nested_boolean_conditions():
-    inputs = [
-        {"name": "tier", "type": "text", "required": True},
-        {"name": "total", "type": "number", "required": True},
-        {"name": "override", "type": "boolean", "required": True},
-    ]
-    rules = [{
-        "id": "r1", "name": "Approval", "priority": 1, "enabled": True,
-        "when": {"mode": "any", "conditions": [
-            {"mode": "all", "conditions": [{"field": "tier", "operator": "eq", "value": "pro"}, {"field": "total", "operator": "gte", "value": 50}]},
-            {"field": "override", "operator": "is_true", "value": None},
-        ]},
-        "then": [{"target": "approved", "operation": "set", "value": True}],
-    }]
-    assert execute_rules({"tier": "pro", "total": 60, "override": False}, inputs, rules)["outputs"]["approved"] is True
-    assert execute_rules({"tier": "basic", "total": 10, "override": True}, inputs, rules)["outputs"]["approved"] is True
-    assert "approved" not in execute_rules({"tier": "basic", "total": 10, "override": False}, inputs, rules)["outputs"]
+def test_date_conditions():
+    assert evaluate_condition("2026-01-01", "before", "2026-02-01")
+    assert evaluate_condition("2026-03-01", "after", "2026-02-01")
 
 
-def test_all_action_operations():
-    rules = [{
-        "id": "ops", "name": "Operations", "priority": 1, "enabled": True,
-        "when": {"mode": "all", "conditions": []},
-        "then": [
-            {"target": "count", "operation": "set", "value": 2},
-            {"target": "count", "operation": "increment", "value": 3},
-            {"target": "count", "operation": "decrement", "value": 1},
-            {"target": "count", "operation": "multiply", "value": 4},
-            {"target": "labels", "operation": "append", "value": "checked"},
-        ],
-    }]
-    result = execute_rules({}, [], rules)
-    assert result["outputs"]["count"] == 16
-    assert result["outputs"]["labels"] == ["checked"]
+def test_actions():
+    assert apply_action(3, "increment", 2) == 5
+    assert apply_action(3, "decrement", 2) == 1
+    assert apply_action(3, "multiply", 2) == 6
+    assert apply_action([1], "append", 2) == [1, 2]
 
 
-def test_action_can_copy_another_field():
-    inputs = [{"name": "source", "type": "text", "required": True}]
-    rules = [{
-        "id": "copy", "name": "Copy", "priority": 1, "enabled": True,
-        "when": {"mode": "all", "conditions": []},
-        "then": [{"target": "destination", "operation": "set", "source": "field", "field": "source"}],
-    }]
-    assert execute_rules({"source": "hello"}, inputs, rules)["outputs"]["destination"] == "hello"
+def test_priority_override(shipping_project):
+    result = evaluate_project(shipping_project, {"order_total": 80, "customer_type": "regular", "coupon": "", "oversized": True})
+    assert result["outputs"]["shipping_cost"] == 18
 
 
-def test_runtime_conflict_for_equal_priority_writes():
-    rules = [
-        {"id": "a", "name": "A", "priority": 50, "enabled": True, "when": {"mode": "all", "conditions": []}, "then": [{"target": "status", "operation": "set", "value": "approved"}]},
-        {"id": "b", "name": "B", "priority": 50, "enabled": True, "when": {"mode": "all", "conditions": []}, "then": [{"target": "status", "operation": "set", "value": "denied"}]},
-    ]
-    result = execute_rules({}, [], rules)
-    assert len(result["conflicts"]) == 1
-    assert result["conflicts"][0]["target"] == "status"
+def test_runtime_conflict(shipping_project):
+    result = evaluate_project(shipping_project, {"order_total": 60, "customer_type": "employee", "coupon": "WELCOME10", "oversized": False})
+    assert result["outputs"]["discount_percent"] in {10, 20}
+    assert len(result["runtime_conflicts"]) == 1
 
 
-def test_comparison_operators():
-    assert compare("Hello World", "contains", "world")
-    assert compare("ABC-123", "regex", r"^[A-Z]+-\d+$")
-    assert compare("2026-01-01", "before", "2026-01-02")
-    assert compare(5, "between", [1, 5])
-    assert compare("pro", "in", ["basic", "pro"])
-    assert compare(None, "not_exists", None)
+def test_trace_explains_rules(shipping_project):
+    result = evaluate_project(shipping_project, {"order_total": 60})
+    assert len(result["trace"]) == len(shipping_project["rules"])
+    assert all("matched" in item for item in result["trace"])
+
+
+def test_project_validation_rejects_duplicate_inputs():
+    project = {"inputs": [{"name": "x"}, {"name": "x"}], "rules": []}
+    try:
+        validate_project(project)
+    except RuleForgeError as exc:
+        assert "unique" in str(exc)
+    else:
+        raise AssertionError("Expected validation failure")

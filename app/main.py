@@ -1,235 +1,205 @@
 from __future__ import annotations
 
-import json
-import os
-import uuid
-from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .core.analyzer import analyze_project
-from .core.engine import execute_rules
+from .core.engine import RuleForgeError, evaluate_project, validate_project
 from .core.exporter import export_project
-from .core.generator import generate_tests, run_tests
-from .database import Base, build_database
+from .core.generator import capture_baselines, generate_tests, run_tests
+from .core.templates_data import TEMPLATES, get_template
+from .database import Base, engine, get_db
 from .models import Project
-from .schemas import ExecuteRequest, ProjectCreate, ProjectUpdate, TestsRequest
-from .templates_data import get_template
+from .schemas import ProjectCreate, ProjectUpdate, ScenarioRequest, TestRequest
 
 BASE_DIR = Path(__file__).resolve().parent
+Base.metadata.create_all(bind=engine)
+
+app = FastAPI(
+    title="RuleForge API",
+    description="Build, analyze, test, and export deterministic business rules.",
+    version="1.0.0",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+)
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
 
-def _loads(raw: str, fallback: Any) -> Any:
-    try:
-        return json.loads(raw)
-    except (TypeError, json.JSONDecodeError):
-        return fallback
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+        "img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'"
+    )
+    return response
 
 
-def serialize_project(project: Project) -> dict[str, Any]:
+def require_client_header(x_ruleforge_client: str | None = Header(default=None)) -> None:
+    if x_ruleforge_client != "web":
+        raise HTTPException(status_code=403, detail="Missing RuleForge client header")
+
+
+def serialize(project: Project) -> dict[str, Any]:
     return {
         "id": project.id,
         "name": project.name,
         "description": project.description,
-        "inputs": _loads(project.inputs_json, []),
-        "rules": _loads(project.rules_json, []),
-        "tests": _loads(project.tests_json, []),
-        "settings": _loads(project.settings_json, {}),
         "version": project.version,
+        "definition": project.definition,
+        "tests": project.tests or [],
         "created_at": project.created_at.isoformat(),
         "updated_at": project.updated_at.isoformat(),
     }
 
 
-def require_app_request(x_ruleforge_request: str | None = Header(default=None)) -> None:
-    if x_ruleforge_request != "1":
-        raise HTTPException(status_code=400, detail="Missing application request header")
+def get_project_or_404(project_id: str, db: Session) -> Project:
+    project = db.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
 
 
-def create_app(database_url: str | None = None) -> FastAPI:
-    db_url = database_url or os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR.parent / 'ruleforge.db'}")
-    if db_url.startswith("postgresql://"):
-        db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
-    engine, session_factory = build_database(db_url)
-
-    @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        Base.metadata.create_all(bind=engine)
-        yield
-        engine.dispose()
-
-    app = FastAPI(
-        title="RuleForge",
-        description="Visual business logic studio with static analysis, simulation, and automated testing.",
-        version="1.0.0",
-        lifespan=lifespan,
-        docs_url="/api/docs",
-        redoc_url="/api/redoc",
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={"templates": [{"id": key, "name": value["name"], "description": value["description"]} for key, value in TEMPLATES.items()]},
     )
-    app.state.engine = engine
-    app.state.SessionLocal = session_factory
-    app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
-    templates = Jinja2Templates(directory=BASE_DIR / "templates")
-
-    @app.middleware("http")
-    async def security_headers(request: Request, call_next):
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; "
-            "connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-        )
-        return response
-
-    def get_db(request: Request) -> Iterator[Session]:
-        db = request.app.state.SessionLocal()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    def get_project(project_id: str, db: Session) -> Project:
-        project = db.get(Project, project_id)
-        if not project:
-            raise HTTPException(status_code=404, detail="Project not found")
-        return project
-
-    @app.get("/", response_class=HTMLResponse)
-    def index(request: Request):
-        return templates.TemplateResponse(request=request, name="index.html", context={"app_version": "1.0.0"})
-
-    @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "service": "ruleforge"}
-
-    @app.get("/api/projects")
-    def list_projects(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-        rows = db.scalars(select(Project).order_by(Project.updated_at.desc())).all()
-        return [serialize_project(row) for row in rows]
-
-    @app.post("/api/projects", dependencies=[Depends(require_app_request)], status_code=201)
-    def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) -> dict[str, Any]:
-        template = get_template(payload.template)
-        now = datetime.now(timezone.utc)
-        project = Project(
-            id=str(uuid.uuid4()),
-            name=payload.name.strip(),
-            description=payload.description.strip(),
-            inputs_json=json.dumps(template["inputs"]),
-            rules_json=json.dumps(template["rules"]),
-            tests_json=json.dumps(template["tests"]),
-            settings_json=json.dumps(template["settings"]),
-            version=1,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(project)
-        db.commit()
-        db.refresh(project)
-        return serialize_project(project)
-
-    @app.get("/api/projects/{project_id}")
-    def read_project(project_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
-        return serialize_project(get_project(project_id, db))
-
-    @app.put("/api/projects/{project_id}", dependencies=[Depends(require_app_request)])
-    def update_project(project_id: str, payload: ProjectUpdate, db: Session = Depends(get_db)) -> dict[str, Any]:
-        project = get_project(project_id, db)
-        if payload.version is not None and payload.version != project.version:
-            raise HTTPException(status_code=409, detail="This project was modified elsewhere. Reload before saving.")
-        project.name = payload.name.strip()
-        project.description = payload.description.strip()
-        project.inputs_json = json.dumps(payload.inputs)
-        project.rules_json = json.dumps(payload.rules)
-        project.tests_json = json.dumps(payload.tests)
-        project.settings_json = json.dumps(payload.settings)
-        project.version += 1
-        project.updated_at = datetime.now(timezone.utc)
-        db.commit()
-        db.refresh(project)
-        return serialize_project(project)
-
-    @app.delete("/api/projects/{project_id}", dependencies=[Depends(require_app_request)], status_code=204)
-    def delete_project(project_id: str, db: Session = Depends(get_db)) -> Response:
-        project = get_project(project_id, db)
-        db.delete(project)
-        db.commit()
-        return Response(status_code=204)
-
-    @app.post("/api/projects/{project_id}/analyze")
-    def analyze(project_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
-        project = serialize_project(get_project(project_id, db))
-        return analyze_project(project["inputs"], project["rules"])
-
-    @app.post("/api/projects/{project_id}/execute")
-    def execute(project_id: str, payload: ExecuteRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-        project = serialize_project(get_project(project_id, db))
-        return execute_rules(payload.inputs, project["inputs"], project["rules"], payload.initial_outputs)
-
-    @app.post("/api/projects/{project_id}/tests/generate", dependencies=[Depends(require_app_request)])
-    def create_generated_tests(
-        project_id: str,
-        limit: int = Query(default=60, ge=1, le=200),
-        db: Session = Depends(get_db),
-    ) -> dict[str, Any]:
-        project_model = get_project(project_id, db)
-        project = serialize_project(project_model)
-        tests = generate_tests(project["inputs"], project["rules"], limit)
-        project_model.tests_json = json.dumps(tests)
-        project_model.version += 1
-        project_model.updated_at = datetime.now(timezone.utc)
-        db.commit()
-        return {"tests": tests, "count": len(tests), "version": project_model.version}
-
-    @app.post("/api/projects/{project_id}/tests/run")
-    def execute_tests(project_id: str, payload: TestsRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-        project = serialize_project(get_project(project_id, db))
-        tests = payload.tests or project["tests"]
-        return run_tests(tests, project["inputs"], project["rules"])
-
-    @app.get("/api/projects/{project_id}/export")
-    def export(project_id: str, format: str = Query(default="json", pattern="^(json|python|javascript)$"), db: Session = Depends(get_db)):
-        project = serialize_project(get_project(project_id, db))
-        content, media_type, filename = export_project(project, format)
-        return PlainTextResponse(
-            content,
-            media_type=media_type,
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-        )
-
-    @app.post("/api/demo", dependencies=[Depends(require_app_request)], status_code=201)
-    def create_demo(db: Session = Depends(get_db)) -> dict[str, Any]:
-        template = get_template("shipping")
-        now = datetime.now(timezone.utc)
-        project = Project(
-            id=str(uuid.uuid4()),
-            name="Shipping & Discount Policy",
-            description="A complete sample project demonstrating priorities, conflicts, simulation, analysis, and generated tests.",
-            inputs_json=json.dumps(template["inputs"]),
-            rules_json=json.dumps(template["rules"]),
-            tests_json="[]",
-            settings_json=json.dumps(template["settings"]),
-            version=1,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(project)
-        db.commit()
-        db.refresh(project)
-        return serialize_project(project)
-
-    return app
 
 
-app = create_app()
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "ruleforge", "version": "1.0.0"}
+
+
+@app.get("/api/templates")
+def list_templates():
+    return [{"id": key, **value} for key, value in TEMPLATES.items()]
+
+
+@app.get("/api/projects")
+def list_projects(db: Session = Depends(get_db)):
+    projects = db.scalars(select(Project).order_by(Project.updated_at.desc())).all()
+    return [serialize(project) for project in projects]
+
+
+@app.post("/api/projects", dependencies=[Depends(require_client_header)], status_code=201)
+def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
+    if payload.template_id:
+        if payload.template_id not in TEMPLATES:
+            raise HTTPException(status_code=400, detail="Unknown template")
+        definition = get_template(payload.template_id)
+        definition["name"] = payload.name or definition["name"]
+        definition["description"] = payload.description or definition["description"]
+    else:
+        definition = payload.definition or {"name": payload.name, "description": payload.description, "inputs": [], "rules": []}
+    try:
+        validate_project(definition)
+    except RuleForgeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    project = Project(
+        id=str(uuid4()),
+        name=payload.name,
+        description=payload.description,
+        definition=definition,
+        tests=[],
+    )
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+    return serialize(project)
+
+
+@app.get("/api/projects/{project_id}")
+def read_project(project_id: str, db: Session = Depends(get_db)):
+    return serialize(get_project_or_404(project_id, db))
+
+
+@app.put("/api/projects/{project_id}", dependencies=[Depends(require_client_header)])
+def update_project(project_id: str, payload: ProjectUpdate, db: Session = Depends(get_db)):
+    project = get_project_or_404(project_id, db)
+    if payload.version != project.version:
+        raise HTTPException(status_code=409, detail="This project changed in another session. Reload before saving.")
+    try:
+        validate_project(payload.definition)
+    except RuleForgeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    project.name = payload.name
+    project.description = payload.description
+    project.definition = payload.definition
+    project.tests = payload.tests
+    project.version += 1
+    project.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(project)
+    return serialize(project)
+
+
+@app.delete("/api/projects/{project_id}", dependencies=[Depends(require_client_header)], status_code=204)
+def delete_project(project_id: str, db: Session = Depends(get_db)):
+    project = get_project_or_404(project_id, db)
+    db.delete(project)
+    db.commit()
+    return None
+
+
+@app.post("/api/projects/{project_id}/analyze")
+def analyze(project_id: str, db: Session = Depends(get_db)):
+    project = get_project_or_404(project_id, db)
+    return analyze_project(project.definition)
+
+
+@app.post("/api/projects/{project_id}/simulate")
+def simulate(project_id: str, payload: ScenarioRequest, db: Session = Depends(get_db)):
+    project = get_project_or_404(project_id, db)
+    try:
+        return evaluate_project(project.definition, payload.scenario)
+    except RuleForgeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{project_id}/tests/generate")
+def tests_generate(project_id: str, db: Session = Depends(get_db)):
+    project = get_project_or_404(project_id, db)
+    return {"tests": generate_tests(project.definition)}
+
+
+@app.post("/api/projects/{project_id}/tests/capture")
+def tests_capture(project_id: str, payload: TestRequest, db: Session = Depends(get_db)):
+    project = get_project_or_404(project_id, db)
+    return {"tests": capture_baselines(project.definition, payload.tests)}
+
+
+@app.post("/api/projects/{project_id}/tests/run")
+def tests_run(project_id: str, payload: TestRequest, db: Session = Depends(get_db)):
+    project = get_project_or_404(project_id, db)
+    return run_tests(project.definition, payload.tests)
+
+
+@app.get("/api/projects/{project_id}/export/{format_name}")
+def export(project_id: str, format_name: str, db: Session = Depends(get_db)):
+    project = get_project_or_404(project_id, db)
+    try:
+        content, media_type = export_project(project.definition, format_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    extensions = {"python": "py", "javascript": "js", "json": "json"}
+    filename = f"{project.name.lower().replace(' ', '-')}.{extensions[format_name]}"
+    return PlainTextResponse(content, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{filename}"'})

@@ -1,62 +1,41 @@
-# 2–5 Minute Video Script
+# Video script
 
 Target length: about 3 minutes 30 seconds.
 
 ## 0:00–0:25 — Problem
 
-“Businesses run on rules: refund windows, discounts, shipping, approvals, and access. Those rules are often split across documents and code, so contradictions and edge cases are discovered only after they affect a real user. RuleForge turns those policies into deterministic logic that can be analyzed, tested, explained, and exported.”
+“Businesses depend on rules for refunds, discounts, shipping, permissions, and approvals. Those rules are often split across documents and code, so contradictions and edge cases are discovered after they affect a real person. RuleForge puts the decision system in one place.”
 
-## 0:25–1:05 — Create and edit
+## 0:25–1:00 — Build
 
-- Open the shipping template.
-- Show typed inputs.
-- Open one rule and point out conditions, priority, then actions, and else actions.
-- Show the logic map.
+Open the shipping template. Show typed inputs, one rule, its priority, conditions, and action.
 
-Narration: “Inputs are typed and validated. Rules run in priority order, with high-priority exceptions overriding lower-priority defaults.”
+“Rules are structured data, not hidden code. Lower-priority defaults run first, and higher-priority exceptions can override them.”
 
-## 1:05–1:35 — Static analysis
+## 1:00–1:30 — Analyze
 
-- Open Analysis.
-- Run it.
-- Show the equal-priority discount conflict.
-- Briefly mention unreachable rules and dependency cycles.
+Run analysis and open the intentional discount conflict.
 
-Narration: “RuleForge analyzes the entire system before a customer hits an edge case. It detects overlapping contradictory outcomes, impossible conditions, duplicates, unknown fields, and dependency cycles.”
+“The analyzer checks the whole policy before it runs. It finds conflicting outcomes, impossible conditions, duplicates, unknown fields, unused inputs, and dependency cycles.”
 
-## 1:35–2:10 — Explainable simulation
+## 1:30–2:05 — Simulate
 
-- Open Simulator.
-- Use an employee with `WELCOME10`.
-- Run the scenario.
-- Expand trace entries.
+Run an employee with the `WELCOME10` coupon. Expand trace entries.
 
-Narration: “The engine does not return a black-box answer. Every condition and action is recorded, including the value before and after each write. Same-priority conflicts are shown at runtime.”
+“The simulator records every condition and action, including values before and after each write. The result is explainable instead of being a black box.”
 
-## 2:10–2:45 — Testing
+## 2:05–2:40 — Test
 
-- Generate tests.
-- Point out boundary and pairwise categories.
-- Capture baselines.
-- Change a rule value.
-- Run tests and show a failure.
+Generate tests, capture baselines, change a rule, and rerun.
 
-Narration: “Test cases are generated from actual thresholds and input types. Captured outputs become regression expectations, so a policy change immediately shows what behavior changed.”
+“RuleForge creates boundary and pairwise scenarios from the actual policy. Captured outputs become a regression suite, so policy changes show exactly what behavior moved.”
 
-## 2:45–3:10 — Export
+## 2:40–3:05 — Export
 
-- Preview Python.
-- Preview JavaScript.
-- Download one format.
+Download Python or JavaScript.
 
-Narration: “The verified policy is portable. RuleForge generates a standalone evaluator rather than locking the logic inside the app.”
+“Once the policy is verified, it can leave RuleForge as standalone code.”
 
-## 3:10–3:35 — Technical explanation
+## 3:05–3:30 — Technical close
 
-Show architecture slide or repository.
-
-“The backend is FastAPI with SQLAlchemy. The core is a deterministic interpreter, a constraint-based analyzer, a dependency graph cycle detector, a bounded pairwise test generator, and code generators. The interface is responsive and keyboard accessible. The repository includes unit, integration, API, export, and accessibility-contract tests plus Docker deployment.”
-
-## Closing
-
-“RuleForge turns business rules from uncertain prose into explainable software that can be proven before it is deployed.”
+“The backend is FastAPI with SQLAlchemy. The core contains a deterministic interpreter, constraint-based analyzer, dependency graph cycle detector, bounded test generator, regression runner, and code exporters. The interface is responsive and keyboard accessible, and the repository includes automated tests, Docker deployment, CI, and full documentation.”

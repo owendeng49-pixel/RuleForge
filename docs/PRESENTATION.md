@@ -1,91 +1,47 @@
-# Presentation Structure
+# Presentation outline
 
-## Slide 1 — RuleForge
+## 1. RuleForge
 
-**Turn policies into software you can prove works.**
+**Turn business policies into logic you can prove works.**
 
-One sentence: RuleForge is a visual business-logic studio for building, analyzing, testing, explaining, and exporting decision rules.
+## 2. The problem
 
-## Slide 2 — Problem
+Refunds, discounts, shipping, permissions, and approvals are often split across documents and code. Contradictions and edge cases are found only after they affect someone.
 
-Businesses depend on rules for refunds, discounts, access, approvals, eligibility, and pricing. Those rules are spread across documents and code.
+## 3. The solution
 
-Consequences:
-
-- contradictory outcomes;
-- hidden edge cases;
-- policy/code mismatch;
-- unexplained automated decisions;
-- regressions after policy changes.
-
-## Slide 3 — Solution
-
-Show the seven-step user flow:
+RuleForge gives one workflow for:
 
 1. typed inputs;
-2. rule authoring;
-3. logic map;
-4. static analysis;
-5. scenario simulation;
-6. generated regression tests;
-7. portable code export.
+2. priority-based rules;
+3. static analysis;
+4. explainable simulation;
+5. generated regression tests;
+6. portable exports.
 
-## Slide 4 — What is original
+## 4. What is original
 
-RuleForge is not only a rule builder. It combines:
+RuleForge does not stop at building rules. It checks the system structurally, generates boundary and pairwise scenarios, records expected behavior, and turns the verified policy into standalone code.
 
-- static structural checks;
-- execution-level explanations;
-- boundary/pairwise test generation;
-- captured regression expectations;
-- standalone Python and JavaScript generation.
+## 5. Technical design
 
-## Slide 5 — Technical architecture
+- FastAPI and Pydantic API
+- SQLAlchemy persistence
+- deterministic interpreter
+- constraint and overlap analysis
+- dependency graph DFS
+- bounded combinatorial generation
+- Python/JavaScript/JSON exporters
+- accessible responsive frontend
 
-Use the diagram from `docs/ARCHITECTURE.md`.
+## 6. Reliability
 
-Explain:
+Show the test output and explain the engine, analyzer, generator, API, export, security, and accessibility-contract tests.
 
-- FastAPI and Pydantic;
-- SQLAlchemy project persistence;
-- deterministic interpreter;
-- constraint analysis;
-- dependency graph DFS;
-- bounded combinatorial generation;
-- accessible vanilla frontend.
+## 7. Scalability
 
-## Slide 6 — Reliability and testing
+PostgreSQL support, stateless API containers, pure worker-ready core modules, bounded generation, project versioning, Docker, and health checks.
 
-Show the test terminal output.
+## 8. Impact
 
-Mention:
-
-- engine unit tests;
-- analyzer tests;
-- generator/regression tests;
-- API integration tests;
-- UI/accessibility contract tests;
-- generated export compilation.
-
-## Slide 7 — Scalability
-
-- stateless API;
-- PostgreSQL-ready database layer;
-- worker-ready pure modules;
-- cached analysis by project version;
-- bounded test generation;
-- containerized deployment.
-
-## Slide 8 — Impact and expansion
-
-Use cases:
-
-- shipping and discounts;
-- refunds;
-- employee access;
-- appointment eligibility;
-- school or tournament qualification;
-- insurance or loan prechecks;
-- game rules.
-
-Future additions should be labeled clearly as future work, such as natural-language import, team permissions, and audit history.
+Use cases include storefront pricing, refunds, employee access, appointment eligibility, school qualification, insurance prechecks, and game rules.

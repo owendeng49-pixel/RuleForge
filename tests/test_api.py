@@ -1,72 +1,65 @@
-from __future__ import annotations
+HEADERS = {"X-RuleForge-Client": "web"}
 
 
-def test_home_and_security_headers(client):
+def create_project(client):
+    response = client.post("/api/projects", headers=HEADERS, json={"name": "Test policy", "description": "API test", "template_id": "shipping"})
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_home_and_health(client):
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "RuleForge" in home.text
+    health = client.get("/health")
+    assert health.json()["status"] == "ok"
+
+
+def test_security_headers(client):
     response = client.get("/")
+    assert response.headers["x-frame-options"] == "DENY"
+    assert "default-src" in response.headers["content-security-policy"]
+
+
+def test_mutations_require_client_header(client):
+    response = client.post("/api/projects", json={"name": "Blocked"})
+    assert response.status_code == 403
+
+
+def test_project_crud(client):
+    project = create_project(client)
+    listed = client.get("/api/projects").json()
+    assert len(listed) == 1
+    project["name"] = "Updated"
+    response = client.put(f"/api/projects/{project['id']}", headers=HEADERS, json={"name": project["name"], "description": project["description"], "definition": project["definition"], "tests": [], "version": project["version"]})
     assert response.status_code == 200
-    assert "RuleForge" in response.text
-    assert response.headers["X-Frame-Options"] == "DENY"
-    assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+    assert response.json()["version"] == 2
+    assert client.delete(f"/api/projects/{project['id']}", headers=HEADERS).status_code == 204
 
 
-def test_health(client):
-    assert client.get("/health").json() == {"status": "ok", "service": "ruleforge"}
+def test_optimistic_concurrency(client):
+    project = create_project(client)
+    body = {"name": project["name"], "description": project["description"], "definition": project["definition"], "tests": [], "version": project["version"]}
+    assert client.put(f"/api/projects/{project['id']}", headers=HEADERS, json=body).status_code == 200
+    assert client.put(f"/api/projects/{project['id']}", headers=HEADERS, json=body).status_code == 409
 
 
-def test_mutations_require_application_header(client):
-    response = client.post("/api/projects", json={"name": "No header", "description": "", "template": "blank"})
-    assert response.status_code == 400
-
-
-def test_project_crud_and_version_conflict(client, project):
-    project_id = project["id"]
-    listing = client.get("/api/projects").json()
-    assert any(item["id"] == project_id for item in listing)
-
-    payload = {**project, "name": "Renamed"}
-    response = client.put(f"/api/projects/{project_id}", headers={"X-RuleForge-Request": "1"}, json=payload)
-    assert response.status_code == 200
-    updated = response.json()
-    assert updated["name"] == "Renamed"
-    assert updated["version"] == project["version"] + 1
-
-    stale = client.put(f"/api/projects/{project_id}", headers={"X-RuleForge-Request": "1"}, json=payload)
-    assert stale.status_code == 409
-
-    deleted = client.delete(f"/api/projects/{project_id}", headers={"X-RuleForge-Request": "1"})
-    assert deleted.status_code == 204
-    assert client.get(f"/api/projects/{project_id}").status_code == 404
-
-
-def test_analysis_execution_and_tests(client, project):
+def test_analysis_simulation_and_tests(client):
+    project = create_project(client)
     project_id = project["id"]
     analysis = client.post(f"/api/projects/{project_id}/analyze").json()
-    assert analysis["summary"]["error"] >= 1
-
-    execution = client.post(f"/api/projects/{project_id}/execute", json={"inputs": {"customer_type": "premium", "order_total": 45, "oversized": False, "coupon": ""}, "initial_outputs": {}}).json()
-    assert execution["ok"] is True
-    assert execution["outputs"]["shipping_cost"] == 0
-
-    generated = client.post(f"/api/projects/{project_id}/tests/generate?limit=12", headers={"X-RuleForge-Request": "1"}, json={}).json()
-    assert generated["count"] == 12
-    run = client.post(f"/api/projects/{project_id}/tests/run", json={"tests": generated["tests"]}).json()
-    assert len(run["results"]) == 12
-    assert 0 <= run["rule_coverage"] <= 100
+    assert analysis["counts"]["error"] >= 1
+    simulation = client.post(f"/api/projects/{project_id}/simulate", json={"scenario": {"order_total": 80, "oversized": True}}).json()
+    assert simulation["outputs"]["shipping_cost"] == 18
+    tests = client.post(f"/api/projects/{project_id}/tests/generate").json()["tests"]
+    captured = client.post(f"/api/projects/{project_id}/tests/capture", json={"tests": tests[:5]}).json()["tests"]
+    results = client.post(f"/api/projects/{project_id}/tests/run", json={"tests": captured}).json()
+    assert results["failed"] == 0
 
 
-def test_exports(client, project):
-    project_id = project["id"]
-    python_export = client.get(f"/api/projects/{project_id}/export?format=python")
-    assert python_export.status_code == 200
-    assert "attachment" in python_export.headers["Content-Disposition"]
-    compile(python_export.text, "ruleforge_rules.py", "exec")
-
-    json_export = client.get(f"/api/projects/{project_id}/export?format=json")
-    assert json_export.json()["id"] == project_id
-
-
-def test_demo_endpoint(client):
-    response = client.post("/api/demo", headers={"X-RuleForge-Request": "1"}, json={})
-    assert response.status_code == 201
-    assert response.json()["name"] == "Shipping & Discount Policy"
-    assert len(response.json()["rules"]) == 5
+def test_exports(client):
+    project = create_project(client)
+    for format_name in ["python", "javascript", "json"]:
+        response = client.get(f"/api/projects/{project['id']}/export/{format_name}")
+        assert response.status_code == 200
+        assert "attachment" in response.headers["content-disposition"]

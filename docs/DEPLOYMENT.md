@@ -1,48 +1,31 @@
 # Deployment
 
-## Local production-style run
+## Render Blueprint
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn run:app --host 0.0.0.0 --port 8000
-```
+1. Push the repository to GitHub.
+2. Create a new Blueprint on Render.
+3. Select the repository.
+4. Render reads `render.yaml`, creates the web service and PostgreSQL database, then connects `DATABASE_URL` automatically.
+5. After deployment, open `/health` and confirm the response is healthy.
 
 ## Docker
 
 ```bash
 docker build -t ruleforge .
-docker run --rm -p 8000:8000 -v ruleforge-data:/data -e DATABASE_URL=sqlite:////data/ruleforge.db ruleforge
+docker run --rm -p 8000:8000 ruleforge
 ```
 
-## Docker Compose
+Or:
 
 ```bash
 docker compose up --build
 ```
 
-## Render
+## Environment variables
 
-1. Push the repository to GitHub.
-2. Create a Render Blueprint from `render.yaml`.
-3. Deploy.
-4. Verify `/health` returns `{"status":"ok","service":"ruleforge"}`.
+| Name | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./ruleforge.db` | SQLAlchemy database connection |
+| `PORT` | `8000` | Server port in container deployment |
 
-The included Blueprint creates a Docker web service and a managed PostgreSQL database, then injects the private database connection string through `DATABASE_URL`.
-
-## PostgreSQL
-
-Install production requirements and provide a SQLAlchemy URL:
-
-```bash
-export DATABASE_URL='postgresql+psycopg://user:password@host:5432/ruleforge'
-uvicorn run:app --host 0.0.0.0 --port 8000
-```
-
-## Deployment validation
-
-```bash
-python scripts/validate_project.py
-curl -fsS http://127.0.0.1:8000/health
-```
+SQLite is intended for local use. PostgreSQL is the deployment target when multiple instances or durable cloud storage are needed.

@@ -1,3 +1,6 @@
+databases:
+  - name: ruleforge-db
+    plan: free
 services:
   - type: web
     name: ruleforge
@@ -9,9 +12,3 @@ services:
         fromDatabase:
           name: ruleforge-db
           property: connectionString
-      - key: PORT
-        value: 10000
-
-databases:
-  - name: ruleforge-db
-    plan: free

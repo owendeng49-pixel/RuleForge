@@ -1,19 +1,22 @@
 from __future__ import annotations
 
+import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
-from sqlalchemy.pool import StaticPool
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ruleforge.db")
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
 class Base(DeclarativeBase):
     pass
 
 
-def build_database(database_url: str):
-    connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
-    engine_kwargs = {"connect_args": connect_args, "pool_pre_ping": True}
-    if database_url in {"sqlite://", "sqlite:///:memory:"}:
-        engine_kwargs["poolclass"] = StaticPool
-    engine = create_engine(database_url, **engine_kwargs)
-    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
-    return engine, session_factory
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
