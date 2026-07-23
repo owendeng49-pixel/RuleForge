@@ -1,40 +1,42 @@
 # RuleForge
 
-**RuleForge is a visual business-logic studio that turns policies into deterministic, explainable, and testable software.**
+RuleForge is a visual tool for building, testing, and debugging business rules without burying them inside complicated application code.
 
-Users define typed inputs, create priority-ordered rules, simulate decisions, inspect every condition and action, detect structural problems, generate edge cases, capture regression expectations, and export standalone Python, JavaScript, or JSON.
+A user can define inputs, create rules, run realistic scenarios, see exactly why a result happened, find conflicts, generate edge-case tests, and export the finished rules as Python, JavaScript, or JSON.
 
-RuleForge does not require AI. Its core rule engine, analyzer, test generator, execution trace, and code exporters are deterministic and implemented in this repository.
+The main system is deterministic, which means the same inputs always produce the same results. AI is not required for the rule engine, analysis tools, test generator, execution trace, or exports.
 
-## Why this project exists
+## The problem
 
-Important policies are often scattered across documents, spreadsheets, employee knowledge, and application code. That creates predictable failures:
+Businesses rely on rules for things like discounts, refunds, shipping, employee permissions, subscriptions, and approvals. Those rules are often spread across documents, spreadsheets, employee instructions, and source code.
 
-- two rules assign different results to the same situation;
-- a condition can never be true;
-- a policy change silently breaks an older case;
-- business users cannot explain why software made a decision;
-- developers receive vague prose instead of executable requirements.
+That can cause problems such as:
 
-RuleForge creates one inspectable system for authoring, checking, running, and exporting those rules.
+- two policies producing different answers for the same situation;
+- conditions that can never be reached;
+- an update breaking a rule that used to work;
+- employees being unable to explain why a decision was made;
+- developers having to translate unclear written policies into code.
 
-## Major features
+RuleForge puts those rules in one place where they can be edited, tested, explained, and exported.
 
-- **Typed input studio:** number, text, boolean, date, and selection inputs with validation and defaults.
-- **Rule editor:** conditions, all/any matching, priorities, enabled states, then actions, and else actions.
-- **Deterministic execution engine:** priority-ordered rules, stateful outputs, multiple action operations, and reproducible results.
-- **Execution debugger:** condition-level pass/fail details, action before/after values, fired rules, and runtime conflicts.
-- **Static analysis:** unreachable rules, duplicate rules, unknown fields, unsupported operators/actions, overlapping contradictory outcomes, unused inputs, and rule dependency cycles.
-- **Automated test generation:** default, boundary, invalid-adjacent, and pairwise scenarios created from the actual rule definitions.
-- **Regression suite:** capture current outputs as expectations, rerun cases, inspect differences, and measure rule coverage.
-- **Portable exports:** standalone Python, standalone JavaScript ES module, and complete project JSON.
-- **Project templates:** shipping and discounts, refund eligibility, and employee access control.
-- **Accessible responsive interface:** keyboard-operable tabs and dialogs, visible focus, semantic tables and forms, live status regions, strong contrast, reduced-motion handling, and mobile navigation.
-- **Deployment support:** Docker, Docker Compose, a Render web-and-PostgreSQL Blueprint, health endpoint, environment-based databases, and CI.
+## What RuleForge can do
+
+- **Create typed inputs:** Supports numbers, text, true/false values, dates, and selection lists.
+- **Build rules visually:** Add conditions, choose whether all or any must match, set priorities, and define actions.
+- **Run decisions consistently:** The deterministic engine processes rules in a predictable order.
+- **Explain every result:** The execution trace shows which conditions passed, which rules ran, and how each output changed.
+- **Find rule problems:** Detects duplicate rules, impossible conditions, missing fields, contradictory outcomes, unused inputs, and dependency cycles.
+- **Generate test cases:** Creates default, boundary, nearby-invalid, and pairwise scenarios from the rules themselves.
+- **Prevent old bugs from returning:** Saved regression cases can be rerun after a project changes.
+- **Measure rule coverage:** Shows which rules were reached by the test suite.
+- **Export finished projects:** Download a project as standalone Python, JavaScript, or JSON.
+- **Start with templates:** Includes examples for shipping and discounts, refunds, and employee access control.
+- **Work across devices:** The interface is responsive and includes keyboard navigation, visible focus states, screen-reader support, strong contrast, and reduced-motion support.
 
 ## Quick start on macOS
 
-### Easiest method
+### Easy method
 
 1. Install Python 3.11 or newer.
 2. Open Terminal.
@@ -46,9 +48,9 @@ chmod +x start.command
 ./start.command
 ```
 
-5. Open `http://127.0.0.1:8000`.
+5. Open `http://127.0.0.1:8000` in your browser.
 
-The script creates a virtual environment, installs dependencies, and starts the app.
+The start script creates a virtual environment, installs the required packages, and launches the app.
 
 ### Manual method
 
@@ -79,7 +81,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-## Run the test suite
+## Running the tests
 
 ```bash
 python3 -m venv .venv
@@ -88,7 +90,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-Coverage report:
+To generate a coverage report:
 
 ```bash
 pytest --cov=app --cov-report=term-missing --cov-report=html
@@ -100,32 +102,34 @@ pytest --cov=app --cov-report=term-missing --cov-report=html
 docker compose up --build
 ```
 
-Open `http://127.0.0.1:8000`.
+Then open `http://127.0.0.1:8000`.
 
 ## Configuration
 
-| Variable | Default | Purpose |
+| Variable | Default | What it controls |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///.../ruleforge.db` | SQLAlchemy database URL |
-| `PORT` | `8000` in deployment scripts | HTTP port |
+| `DATABASE_URL` | Local SQLite database | The SQLAlchemy database connection |
+| `PORT` | `8000` in deployment scripts | The port used by the web server |
 
-SQLite works for local development and a single deployed instance. For multiple API instances, use PostgreSQL and a shared database.
+SQLite is a simple choice for local development. PostgreSQL is recommended when the app is deployed across multiple server instances.
 
-## Rule execution semantics
+## How rule priority works
 
-Rules are sorted from the lowest priority to the highest priority. Higher-priority rules execute later, so they can intentionally override lower-priority defaults.
+RuleForge processes lower-priority rules first. Higher-priority rules run later, so they can override general defaults.
 
-Example:
+For example:
 
-1. priority 10 sets `shipping_cost = 8`;
-2. priority 100 sets `shipping_cost = 0` for premium customers;
-3. priority 200 sets `shipping_cost = 18` for oversized items.
+1. Priority 10 sets `shipping_cost = 8`.
+2. Priority 100 gives premium customers free shipping.
+3. Priority 200 sets oversized shipping to `18`.
 
-The oversized policy wins because it has the highest priority.
+An oversized order ends with a shipping cost of `18` because that rule has the highest priority.
 
-When two matching rules at the **same priority** write different values to the same target, RuleForge reports a runtime conflict and static-analysis error.
+When two matching rules at the same priority try to set different values on the same output, RuleForge reports a conflict.
 
-## Supported operators
+## Supported conditions
+
+RuleForge currently supports:
 
 `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `not_contains`, `starts_with`, `ends_with`, `in`, `not_in`, `is_true`, `is_false`, `exists`, `not_exists`, `before`, `after`, `between`, and `regex`.
 
@@ -137,29 +141,29 @@ When two matching rules at the **same priority** write different values to the s
 - `decrement`
 - `multiply`
 
-Actions can use literal values. The engine also supports copying a value from another field through the JSON/API rule format.
+Actions can use direct values. The JSON and API formats also support copying a value from another field.
 
-## Project layout
+## Project structure
 
 ```text
 ruleforge/
 ├── app/
 │   ├── core/
-│   │   ├── analyzer.py       # Static analysis and dependency graph checks
-│   │   ├── engine.py         # Validation, comparison, execution, and trace
-│   │   ├── exporter.py       # JSON, Python, and JavaScript generation
-│   │   ├── generator.py      # Boundary/pairwise test generation and runner
-│   │   └── types.py          # Types, coercion, and supported operations
-│   ├── static/               # Accessible frontend CSS and JavaScript
-│   ├── templates/            # Main application shell
-│   ├── database.py           # SQLAlchemy setup
-│   ├── main.py               # FastAPI app and API routes
-│   ├── models.py             # Persistent project model
-│   ├── schemas.py            # API validation models
-│   └── templates_data.py     # Built-in project templates
-├── tests/                    # Unit, integration, API, export, and UI contracts
-├── docs/                     # Architecture, rule format, accessibility, etc.
-├── scripts/                  # Benchmark and project validation scripts
+│   │   ├── analyzer.py       # Finds conflicts and structural issues
+│   │   ├── engine.py         # Validates and executes rules
+│   │   ├── exporter.py       # Creates Python, JavaScript, and JSON exports
+│   │   ├── generator.py      # Generates and runs test cases
+│   │   └── types.py          # Handles data types and operations
+│   ├── static/               # Frontend JavaScript and CSS
+│   ├── templates/            # Main HTML interface
+│   ├── database.py           # Database configuration
+│   ├── main.py               # FastAPI application and routes
+│   ├── models.py             # Database models
+│   ├── schemas.py            # Request and response validation
+│   └── templates_data.py     # Built-in example projects
+├── tests/                    # Unit, integration, API, export, and UI tests
+├── docs/                     # Architecture and submission documentation
+├── scripts/                  # Validation and benchmark scripts
 ├── Dockerfile
 ├── compose.yaml
 ├── render.yaml
@@ -167,41 +171,43 @@ ruleforge/
 └── run.py
 ```
 
-## API
+## API documentation
 
-Interactive API documentation is available while the app is running:
+When the app is running, interactive API documentation is available at:
 
 - Swagger UI: `http://127.0.0.1:8000/api/docs`
 - ReDoc: `http://127.0.0.1:8000/api/redoc`
 
-The main endpoints are documented in [`docs/API.md`](docs/API.md).
+The main endpoints are also described in [`docs/API.md`](docs/API.md).
 
-## Security decisions
+## Security
 
-- JSON mutation requests require an application-specific header.
-- The app does not use cookie authentication, reducing conventional CSRF exposure.
-- Responses include CSP, clickjacking, MIME-sniffing, referrer, and permissions headers.
-- Rule evaluation never uses Python `eval`, JavaScript `eval`, or dynamic code execution.
-- Generated code is returned as a download; it is not executed by the server.
-- Database writes use SQLAlchemy parameterization.
+RuleForge includes several protections:
 
-See [`docs/SECURITY.md`](docs/SECURITY.md).
+- Data-changing JSON requests require an application-specific header.
+- The app does not rely on cookie authentication, which reduces normal CSRF risk.
+- Responses include content-security, clickjacking, MIME-sniffing, referrer, and permissions headers.
+- Rule execution never uses Python `eval`, JavaScript `eval`, or other dynamic code execution.
+- Exported code is downloaded instead of being executed on the server.
+- Database queries use SQLAlchemy parameterization.
 
-## Scalability strategy
+More details are available in [`docs/SECURITY.md`](docs/SECURITY.md).
 
-The current application is deliberately compact, but the boundaries are designed for growth:
+## Scaling approach
 
-- the API is stateless except for database access;
-- the engine, analyzer, generator, and exporter are pure modules;
-- simulation and test generation can move to background workers;
-- SQLAlchemy allows PostgreSQL without replacing repository logic;
-- projects are versioned to prevent silent concurrent overwrites;
-- API routes can sit behind a load balancer;
-- generated test suites have explicit limits to prevent unbounded combinations.
+The current version is intentionally small enough to finish and test during the hackathon, but its architecture supports future growth:
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/SCALING.md`](docs/SCALING.md).
+- the API is mostly stateless;
+- the engine, analyzer, test generator, and exporter are separated into independent modules;
+- large simulations and generated test suites can be moved to background workers;
+- PostgreSQL can replace SQLite without rewriting the main application logic;
+- project versions prevent users from silently overwriting one another’s changes;
+- multiple API servers could run behind a load balancer;
+- test-generation limits prevent uncontrolled combinations.
 
-## Documentation index
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/SCALING.md`](docs/SCALING.md) for the full design.
+
+## More documentation
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - [`docs/API.md`](docs/API.md)
@@ -217,10 +223,10 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/SCALING.md`](docs/
 - [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md)
 - [`docs/VALIDATION_REPORT.md`](docs/VALIDATION_REPORT.md)
 
-## Important hackathon timing note
+## Hackathon development
 
-Use this repository only in a way permitted by the event rules. If the hackathon has not started, treat this as planning/reference material and write the submitted implementation during the official timeframe. Do not misrepresent when code was created.
+RuleForge was assembled during the official Blueprint Hackathon period. Open-source libraries and permitted AI tools were used to help with development, while the project’s features, structure, testing, documentation, and final submission were completed for this hackathon.
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+RuleForge is available under the MIT License. See [`LICENSE`](LICENSE).
